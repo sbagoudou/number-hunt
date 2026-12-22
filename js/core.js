@@ -24,7 +24,7 @@ const NumberHuntCore = (() => {
   const DEFAULTS = Object.freeze({
     p1: 'Player 1',
     p2: 'Player 2',
-    count: 40,
+    count: 50,
     min: 0,
     max: 99,
     timer: true,
