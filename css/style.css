@@ -1,0 +1,489 @@
+/* Number hunt */
+
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #121418);
+  --bar: light-dark(#f2f3f5, #1b1e23);
+  --ink: light-dark(#15171c, #ecebe6);
+  --mut: light-dark(#5b6069, #a0a5ad);
+  --line: light-dark(#dcdfe4, #30343b);
+  --p0: light-dark(#e0412a, #ff6a52); /* player 1 */
+  --p1: light-dark(#2a62d4, #5b8cff); /* player 2 */
+}
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+[hidden] { display: none !important; }
+
+html {
+  height: 100%;
+  /* clear the notch and the home indicator on phones */
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+body {
+  height: 100%;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+  font: 16px/1.4 Manrope, system-ui, sans-serif;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+button { cursor: pointer; }
+:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+
+/* ---- header: two clocks with the status and controls between them ---- */
+
+.bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  padding-block: 12px;
+  padding-inline: max(2vw, 16px, env(safe-area-inset-left, 0px)) max(2vw, 16px, env(safe-area-inset-right, 0px));
+  background: var(--bar);
+  border-bottom: 1px solid var(--line);
+}
+
+.clock {
+  --pc: var(--p0);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 100%;
+  padding: 10px 18px;
+  justify-self: start;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  transition: background 0.2s, border-color 0.2s, color 0.2s;
+}
+.clock.b {
+  --pc: var(--p1);
+  justify-self: end;
+  flex-direction: row-reverse;
+  text-align: right;
+}
+.clock .dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--pc);
+}
+.clock .who {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.clock .nm {
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.clock .role {
+  font-size: 13px;
+  color: var(--mut);
+}
+.clock .tm {
+  min-width: 3.2ch;
+  font-size: clamp(26px, 3.4vw, 40px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  text-align: center;
+}
+/* the clock that is running */
+.clock.act {
+  background: var(--pc);
+  border-color: var(--pc);
+  color: #fff;
+}
+.clock.act .role { color: #fff; }
+.clock.act .dot { background: #fff; }
+.clock.low .tm { animation: blink 1s steps(2) infinite; }
+.clock.out { opacity: 0.55; }
+.notimer .tm { display: none; }
+@keyframes blink {
+  50% { opacity: 0.35; }
+}
+
+.mid {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+}
+#status {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.25;
+}
+#status.nudge { animation: nudge 0.4s; }
+@keyframes nudge {
+  25% { transform: translateX(-6px); }
+  75% { transform: translateX(6px); }
+}
+#sub {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: 14px;
+  color: var(--mut);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---- buttons ---- */
+
+.go {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 0 24px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 17px;
+  font-weight: 800;
+}
+.go kbd {
+  padding: 2px 7px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  font: 600 12px Manrope, system-ui, sans-serif;
+  opacity: 0.7;
+}
+
+.ghost {
+  min-height: 48px;
+  padding: 0 20px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  font-weight: 700;
+}
+
+/* round icon buttons */
+.ic {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--bg);
+}
+.ic svg {
+  width: 20px;
+  height: 20px;
+}
+.ic:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.ic[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.ic[aria-pressed='true'] .off { display: none; }
+
+/* ---- the board ---- */
+
+#wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding-block: 10px;
+  padding-inline: max(2vw, 16px, env(safe-area-inset-left, 0px)) max(2vw, 16px, env(safe-area-inset-right, 0px));
+}
+#field {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* one number; app.js sets its position, font and tilt inline */
+.n {
+  position: absolute;
+  padding: 0.04em 0.08em;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.n .t {
+  position: relative;
+  display: block;
+  transition: opacity 0.25s;
+}
+@media (hover: hover) {
+  .n:not(.on):hover .t { opacity: 0.7; }
+}
+.n.on { cursor: default; }
+.n.on .t { opacity: 0.28; }
+.n.p0 { --pc: var(--p0); }
+.n.p1 { --pc: var(--p1); }
+
+/* the hand-drawn ring in the finder's colour */
+.n .ring {
+  position: absolute;
+  left: -30%;
+  top: -34%;
+  display: none;
+  width: 160%;
+  height: 168%;
+  overflow: visible;
+  pointer-events: none;
+  transform: rotate(var(--rr, 0deg));
+}
+.n.on .ring { display: block; }
+.n .ring path {
+  fill: none;
+  stroke: var(--pc);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 100;
+  stroke-dashoffset: 0;
+  animation: draw 0.45s ease-out;
+}
+.n.last .ring path { stroke-width: 6; }
+/* rings that were already there before the board was rebuilt */
+.n.drawn .ring path { animation: none; }
+@keyframes draw {
+  from { stroke-dashoffset: 100; }
+}
+
+/* off-screen copy of a number, used to measure text */
+#meas {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  padding: 0.04em 0.08em;
+  line-height: 1;
+  white-space: nowrap;
+  visibility: hidden;
+}
+
+/* ---- end of game card ---- */
+
+#over {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: color-mix(in srgb, var(--bg) 70%, transparent);
+  backdrop-filter: blur(2px);
+}
+.card {
+  width: 100%;
+  max-width: 420px;
+  padding: 28px 28px 24px;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--bg);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.18);
+  text-align: center;
+}
+.card h2 {
+  margin: 0 0 6px;
+  font-size: clamp(28px, 5vw, 40px);
+  font-weight: 800;
+  line-height: 1.05;
+}
+.card p {
+  margin: 0 0 20px;
+  color: var(--mut);
+}
+.card .tally {
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  margin: 0 0 22px;
+}
+.card .tally div {
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  color: var(--mut);
+}
+.card .tally b {
+  font-size: 28px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.card .tally small { font-size: 12px; }
+
+/* ---- settings dialog ---- */
+
+dialog {
+  width: min(460px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: var(--bg);
+  color: var(--ink);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+dialog form {
+  display: grid;
+  gap: 16px;
+  padding: 24px;
+}
+dialog h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+label.f {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 700;
+}
+label.f input {
+  height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bar);
+  font-size: 16px;
+  font-weight: 600;
+}
+.note {
+  margin: -6px 0 0;
+  font-size: 13px;
+  color: var(--mut);
+}
+.acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+/* on/off switch built from a checkbox */
+.sw {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 700;
+}
+.sw input {
+  position: relative;
+  flex: none;
+  width: 52px;
+  height: 30px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--line);
+  appearance: none;
+  transition: background 0.2s;
+}
+.sw input::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.2s;
+}
+.sw input:checked { background: var(--ink); }
+.sw input:checked::after { transform: translateX(22px); }
+
+/* ---- phones ---- */
+
+@media (max-width: 720px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 10px;
+  }
+  .mid {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .clock {
+    width: 100%;
+    gap: 8px;
+    padding: 8px 12px;
+    justify-content: space-between;
+  }
+  .clock.b { justify-content: space-between; }
+  .clock .role { display: none; }
+  .clock .nm { font-size: 14px; }
+  .clock .tm { font-size: 24px; }
+  #status { font-size: 16px; }
+  #sub { display: none; }
+  .row { gap: 6px; }
+  .go { padding: 0 18px; }
+  .ic {
+    width: 40px;
+    height: 40px;
+  }
+}
+
+/* no keyboard to press Space on */
+@media (pointer: coarse) {
+  .go kbd { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .n .ring path,
+  #status.nudge,
+  .clock.low .tm {
+    animation: none;
+  }
+}

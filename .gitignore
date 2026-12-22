@@ -1,0 +1,4 @@
+.DS_Store
+# logs from the headless-browser testing tool
+.gstack/
+node_modules/
