@@ -49,6 +49,33 @@
 
   <main id="wrap">
     <div id="field" role="group" aria-label="Number board"></div>
+
+    <!-- the caller types the number they call (two players, "Caller types the number" on) -->
+    <div id="pad" role="group" aria-label="Number keypad" hidden>
+      <div class="pad-head">
+        <output id="padOut" data-placeholder="Type the number you call"></output>
+        <button type="button" class="pk" data-k="neg" id="padNeg" aria-label="Minus">−</button>
+        <button type="button" class="pk" data-k="move" id="padMove" aria-label="Move the keypad to the top" title="Move the keypad to see the numbers under it">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 8l4-4 4 4M17 20V4M13 16l4 4 4-4"/></svg>
+        </button>
+      </div>
+      <p id="padMsg" role="alert"></p>
+      <div class="keys">
+        <button type="button" class="pk" data-k="1">1</button>
+        <button type="button" class="pk" data-k="2">2</button>
+        <button type="button" class="pk" data-k="3">3</button>
+        <button type="button" class="pk" data-k="4">4</button>
+        <button type="button" class="pk" data-k="5">5</button>
+        <button type="button" class="pk" data-k="6">6</button>
+        <button type="button" class="pk" data-k="7">7</button>
+        <button type="button" class="pk" data-k="8">8</button>
+        <button type="button" class="pk" data-k="9">9</button>
+        <button type="button" class="pk" data-k="0">0</button>
+        <button type="button" class="pk" data-k="back" aria-label="Delete">⌫</button>
+        <button type="button" class="pk ok" data-k="go">Start</button>
+      </div>
+    </div>
+
     <div id="over" hidden>
       <div class="card">
         <h2 id="oT"></h2>
@@ -67,19 +94,40 @@
   <dialog id="dlg">
     <form id="frm" method="dialog">
       <h2>Settings</h2>
-      <div class="two">
-        <label class="f">Player 1<input id="sP1" maxlength="16" autocomplete="off"></label>
-        <label class="f">Player 2<input id="sP2" maxlength="16" autocomplete="off"></label>
+      <fieldset class="seg">
+        <legend>Players</legend>
+        <div class="opts">
+          <label><input type="radio" name="mode" value="duo"><span>Two players</span></label>
+          <label><input type="radio" name="mode" value="solo"><span>Solo</span></label>
+        </div>
+      </fieldset>
+      <div class="two" id="namesF">
+        <label class="f"><span id="p1Label">Player 1</span><input id="sP1" maxlength="16" autocomplete="off"></label>
+        <label class="f" id="p2F">Player 2<input id="sP2" maxlength="16" autocomplete="off"></label>
       </div>
+      <fieldset class="seg">
+        <legend>Difficulty</legend>
+        <div class="opts">
+          <label><input type="radio" name="level" value="easy"><span>Easy</span></label>
+          <label><input type="radio" name="level" value="normal"><span>Normal</span></label>
+          <label><input type="radio" name="level" value="hard"><span>Hard</span></label>
+        </div>
+      </fieldset>
+      <p class="note" id="levelNote"></p>
       <label class="f">How many numbers<input id="sCount" type="number" min="2" max="250" inputmode="numeric"></label>
       <div class="two">
         <label class="f">From<input id="sMin" type="number" min="-99999" max="99999" inputmode="numeric"></label>
         <label class="f">To<input id="sMax" type="number" min="-99999" max="99999" inputmode="numeric"></label>
       </div>
       <p class="note" id="rangeNote"></p>
-      <label class="sw">Use the built-in timer<input id="sTimer" type="checkbox"></label>
+      <label class="sw" id="timerF">Use the built-in timer<input id="sTimer" type="checkbox"></label>
       <label class="f" id="secsF">Seconds per player<input id="sSecs" type="number" min="5" max="3600" inputmode="numeric"></label>
+      <label class="sw" id="verifyF">Caller types the number<input id="sVerify" type="checkbox"></label>
+      <p class="note" id="verifyNote">The game shows the number to find and refuses wrong taps.</p>
+      <label class="f" id="penaltyF"><span id="penaltyLabel">Seconds lost per wrong tap</span><input id="sPenalty" type="number" min="0" max="30" inputmode="numeric"></label>
+      <label class="sw" id="speakF">Say each number out loud<input id="sSpeak" type="checkbox"></label>
       <label class="sw">Tilt the numbers<input id="sTilt" type="checkbox"></label>
+      <label class="sw">Sound effects<input id="sSfx" type="checkbox"></label>
       <div class="acts">
         <button class="ghost" type="button" id="sCancel">Cancel</button>
         <button class="go" type="submit" id="sOk">Apply, new board</button>
@@ -89,7 +137,7 @@
 
   <!-- classic scripts rather than modules, so the game also runs when index.html is opened straight from disk -->
   <script src="js/core.js"></script>
-  <script src="js/music.js"></script>
+  <script src="js/audio.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

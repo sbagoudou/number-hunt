@@ -291,6 +291,112 @@ button { cursor: pointer; }
   from { stroke-dashoffset: 100; }
 }
 
+/* a wrong tap (when the game knows the number to find) */
+.n.miss { color: var(--p0); }
+.n.miss .t { animation: miss 0.4s; }
+@keyframes miss {
+  20%, 60% { transform: translateX(-4px); }
+  40%, 80% { transform: translateX(4px); }
+}
+
+/* the number to find, in the header */
+.called {
+  display: inline-block;
+  padding: 0.05em 0.35em;
+  font-size: 1.35em;
+  line-height: 1.1;
+  border-radius: 0.35em;
+  background: var(--ink);
+  color: var(--bg);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- keypad for the caller, docked at the bottom of the board ---- */
+
+#pad {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 16px;
+  display: grid;
+  gap: 8px;
+  width: min(440px, calc(100% - 32px));
+  margin-inline: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+}
+/* moved out of the way of the numbers at the bottom */
+#pad.top {
+  top: 16px;
+  bottom: auto;
+}
+#pad.shake { animation: nudge 0.4s; }
+.pad-head {
+  display: flex;
+  gap: 6px;
+}
+#padOut {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  border-radius: 12px;
+  background: var(--bar);
+  font-size: 28px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#padOut:empty::before {
+  content: attr(data-placeholder);
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--mut);
+}
+#padMsg {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--p0);
+  text-align: center;
+}
+#padMsg:empty { display: none; }
+.keys {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 6px;
+}
+.pk {
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bg);
+  font-size: 20px;
+  font-weight: 700;
+  touch-action: manipulation;
+}
+.pad-head .pk { width: 52px; }
+.pad-head .pk svg {
+  width: 20px;
+  height: 20px;
+  vertical-align: middle;
+}
+.pk.ok {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+/* ---- solo: one player, one clock ---- */
+
+.solo #c1 { display: none; }
+
 /* off-screen copy of a number, used to measure text */
 #meas {
   position: absolute;
@@ -407,6 +513,52 @@ label.f input {
   justify-content: flex-end;
 }
 
+/* a row of choices built from radio buttons */
+.seg {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.seg legend {
+  margin-bottom: 6px;
+  padding: 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+.seg .opts {
+  display: flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--bar);
+}
+.seg label {
+  position: relative;
+  flex: 1;
+}
+.seg input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.seg span {
+  display: block;
+  padding: 10px 8px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.seg input:checked + span {
+  background: var(--ink);
+  color: var(--bg);
+}
+.seg input:focus-visible + span {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+}
+
 /* on/off switch built from a checkbox */
 .sw {
   display: flex;
@@ -473,6 +625,7 @@ label.f input {
     width: 40px;
     height: 40px;
   }
+  .solo .clock.a { grid-column: 1 / -1; }
 }
 
 /* no keyboard to press Space on */
@@ -482,6 +635,8 @@ label.f input {
 
 @media (prefers-reduced-motion: reduce) {
   .n .ring path,
+  .n.miss .t,
+  #pad.shake,
   #status.nudge,
   .clock.low .tm {
     animation: none;

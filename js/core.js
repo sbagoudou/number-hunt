@@ -5,12 +5,18 @@
  * (tests/core.test.js). In the page this classic script defines the global NumberHuntCore;
  * in Node the same object comes from module.exports.
  *
+ * Two modes:
+ *   duo   two players. game.turn is the caller and the other player is the seeker; whoever finds
+ *         a number calls next. With `verify` on, the caller types the number in, so the game knows
+ *         what to look for and can refuse wrong taps.
+ *   solo  one player. The game calls random numbers and a stopwatch counts up.
+ *
  * Game stages (game.phase):
- *   call    the caller says a number out loud; no clock runs (timer games only)
- *   search  the seeker hunts for it; in timer games the seeker's clock runs
- *   pause   a timer game on hold
- *   over    someone ran out of time or the board is cleared
- * game.turn is the caller and the other player is the seeker. Whoever finds a number calls next.
+ *   call    duo: the caller picks a number (says it, or types it in with verify on); no clock runs.
+ *           solo: waiting for the player to start.
+ *   search  the seeker hunts for the number; their clock runs
+ *   pause   on hold
+ *   over    a clock ran out or the board is cleared
  * Only the functions below change game.phase.
  */
 const NumberHuntCore = (() => {
@@ -18,10 +24,27 @@ const NumberHuntCore = (() => {
     count: [2, 250],
     value: [-99999, 99999],
     secs: [5, 3600],
+    penalty: [0, 30],
     nameLength: 16,
   };
 
+  const MODES = ['duo', 'solo'];
+
+  /*
+   * Difficulty levels.
+   *   fonts           'readable' limits the board to the clearer fonts (the page says which those are)
+   *   maxTilt         the largest rotation in degrees, when tilting is on
+   *   lookalikeShare  the part of the board filled with groups of easily confused numbers
+   */
+  const LEVELS = {
+    easy: { fonts: 'readable', maxTilt: 12, lookalikeShare: 0 },
+    normal: { fonts: 'all', maxTilt: 28, lookalikeShare: 0 },
+    hard: { fonts: 'all', maxTilt: 28, lookalikeShare: 0.7 },
+  };
+
   const DEFAULTS = Object.freeze({
+    mode: 'duo',
+    level: 'normal',
     p1: 'Player 1',
     p2: 'Player 2',
     count: 50,
@@ -29,14 +52,26 @@ const NumberHuntCore = (() => {
     max: 99,
     timer: true,
     secs: 60,
+    verify: false, // duo: the caller types the number and wrong taps are refused
+    penalty: 3, // seconds lost (duo, timer on) or added (solo) per wrong tap
     tilt: true,
+    speak: true, // solo: say each number out loud
+    sfx: true,
     music: false,
   });
 
-  // the clock warning and the faster music start below this
+  // the clock warning, the countdown ticks and the faster music start below this
   const LOW_TIME_MS = 10000;
 
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+  function shuffle(list, rand) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(rand() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
 
   // --- settings ---
 
@@ -52,6 +87,7 @@ const NumberHuntCore = (() => {
     const text = (v, fallback) =>
       typeof v === 'string' && v.trim() ? v.trim().slice(0, LIMITS.nameLength) : fallback;
     const flag = (v, fallback) => (typeof v === 'boolean' ? v : fallback);
+    const oneOf = (v, options, fallback) => (options.includes(v) ? v : fallback);
 
     const [lo, hi] = LIMITS.value;
     let min = clamp(int(src.min, DEFAULTS.min), lo, hi);
@@ -64,6 +100,8 @@ const NumberHuntCore = (() => {
     }
 
     return {
+      mode: oneOf(src.mode, MODES, DEFAULTS.mode),
+      level: oneOf(src.level, Object.keys(LEVELS), DEFAULTS.level),
       p1: text(src.p1, DEFAULTS.p1),
       p2: text(src.p2, DEFAULTS.p2),
       min,
@@ -71,24 +109,23 @@ const NumberHuntCore = (() => {
       count: clamp(int(src.count, DEFAULTS.count), LIMITS.count[0], Math.min(LIMITS.count[1], max - min + 1)),
       timer: flag(src.timer, DEFAULTS.timer),
       secs: clamp(int(src.secs, DEFAULTS.secs), LIMITS.secs[0], LIMITS.secs[1]),
+      verify: flag(src.verify, DEFAULTS.verify),
+      penalty: clamp(int(src.penalty, DEFAULTS.penalty), LIMITS.penalty[0], LIMITS.penalty[1]),
       tilt: flag(src.tilt, DEFAULTS.tilt),
+      speak: flag(src.speak, DEFAULTS.speak),
+      sfx: flag(src.sfx, DEFAULTS.sfx),
       music: flag(src.music, DEFAULTS.music),
     };
   }
 
-  // --- a new game ---
+  // --- choosing the numbers ---
 
   // n different whole numbers from min..max, in random order
   function sampleNumbers(min, max, n, rand = Math.random) {
     const size = max - min + 1;
     n = Math.min(n, size);
     if (size <= Math.max(n * 4, 2000)) {
-      const all = Array.from({ length: size }, (_, i) => min + i);
-      for (let i = all.length - 1; i > 0; i--) {
-        const j = Math.floor(rand() * (i + 1));
-        [all[i], all[j]] = [all[j], all[i]];
-      }
-      return all.slice(0, n);
+      return shuffle(Array.from({ length: size }, (_, i) => min + i), rand).slice(0, n);
     }
     // a huge range: drawing at random rarely repeats, and shuffling it all would be wasteful
     const picked = new Set();
@@ -96,15 +133,88 @@ const NumberHuntCore = (() => {
     return [...picked];
   }
 
-  function createGame(settings, fontCount, rand = Math.random) {
+  // digits that are easy to mix up in decorative fonts
+  const CONFUSABLE = { 1: '7', 7: '1', 3: '8', 8: '3', 5: '6', 6: '5' };
+
+  function permutations(s) {
+    if (s.length <= 1) return [s];
+    const out = new Set();
+    for (let i = 0; i < s.length; i++) {
+      for (const rest of permutations(s.slice(0, i) + s.slice(i + 1))) out.add(s[i] + rest);
+    }
+    return [...out];
+  }
+
+  // Numbers easily mistaken for n: its digits reordered (68 and 86), one digit swapped for a
+  // lookalike digit (17 and 11, 38 and 33), and the same number with the other sign (-5 and 5).
+  function lookalikesOf(n) {
+    const negative = n < 0;
+    const digits = String(Math.abs(n));
+    const out = new Set();
+    const add = (str) => {
+      if (str.length > 1 && str[0] === '0') return;
+      const v = Number(str) * (negative ? -1 : 1) || 0;
+      if (v !== n) out.add(v);
+    };
+    if (digits.length <= 6) for (const p of permutations(digits)) add(p);
+    for (let i = 0; i < digits.length; i++) {
+      const swap = CONFUSABLE[digits[i]];
+      if (swap) add(digits.slice(0, i) + swap + digits.slice(i + 1));
+    }
+    if (n !== 0) out.add(-n);
+    return [...out];
+  }
+
+  // Like sampleNumbers, but about `share` of the board comes in groups of two or three lookalikes.
+  // A range with few lookalikes in it (1 to 9, say) simply gets fewer groups.
+  function sampleWithLookalikes(min, max, n, share, rand = Math.random) {
+    const size = max - min + 1;
+    n = Math.min(n, size);
+    const target = Math.round(n * share);
+    const chosen = new Set();
+    for (let tries = 0; target - chosen.size >= 2 && tries < n * 30; tries++) {
+      const seed = min + Math.floor(rand() * size);
+      if (chosen.has(seed)) continue;
+      const mates = shuffle(
+        lookalikesOf(seed).filter((v) => v >= min && v <= max && !chosen.has(v)),
+        rand
+      );
+      if (!mates.length) continue;
+      chosen.add(seed);
+      for (const m of mates.slice(0, Math.min(2, target - chosen.size))) chosen.add(m);
+    }
+    // the rest of the board is ordinary random numbers
+    for (const v of sampleNumbers(min, max, Math.min(size, n + chosen.size), rand)) {
+      if (chosen.size >= n) break;
+      chosen.add(v);
+    }
+    return shuffle([...chosen], rand);
+  }
+
+  // --- a new game ---
+
+  // fontSets: { all: [font indices], readable: [font indices] }, supplied by the page
+  function createGame(settings, fontSets, rand = Math.random) {
     const s = sanitizeSettings(settings);
+    const level = LEVELS[s.level];
+    const solo = s.mode === 'solo';
+    const fonts = level.fonts === 'readable' && fontSets.readable.length ? fontSets.readable : fontSets.all;
     const between = (a, b) => a + rand() * (b - a);
+    const numbers = level.lookalikeShare
+      ? sampleWithLookalikes(s.min, s.max, s.count, level.lookalikeShare, rand)
+      : sampleNumbers(s.min, s.max, s.count, rand);
+
     return {
-      timer: s.timer,
-      items: sampleNumbers(s.min, s.max, s.count, rand).map((n) => ({
+      mode: s.mode,
+      level: s.level,
+      board: { count: numbers.length, min: s.min, max: s.max },
+      timer: !solo && s.timer, // a countdown per player (duo only)
+      verify: solo || s.verify, // the game knows the number to find and refuses wrong taps
+      penalty: s.penalty * 1000,
+      items: numbers.map((n) => ({
         n,
-        font: Math.floor(rand() * fontCount),
-        tilt: s.tilt ? Math.round(between(-28, 28)) : 0,
+        font: fonts[Math.floor(rand() * fonts.length)],
+        tilt: s.tilt ? Math.round(between(-level.maxTilt, level.maxTilt)) : 0,
         ringTilt: Math.round(between(-10, 10)),
         by: null, // the player who found it
         // placed by packBoard: centre as a fraction of the board, and font size
@@ -112,10 +222,13 @@ const NumberHuntCore = (() => {
         y: 0.5,
         px: 0,
       })),
-      times: [s.secs * 1000, s.secs * 1000],
+      times: [s.secs * 1000, s.secs * 1000], // duo countdowns
+      elapsed: 0, // solo stopwatch
       turn: 0,
-      phase: s.timer ? 'call' : 'search',
+      called: null, // the number to find, when the game knows it
+      phase: solo || s.timer || s.verify ? 'call' : 'search',
       found: [0, 0],
+      misses: [0, 0], // wrong taps
       history: [],
       last: null, // the most recent find, drawn with a bolder ring
       end: null, // { why: 'time' | 'clear', winner, loser }; winner is null for a tie
@@ -124,28 +237,54 @@ const NumberHuntCore = (() => {
 
   // --- play ---
 
-  const seekerOf = (game) => 1 - game.turn;
+  const isSolo = (game) => game.mode === 'solo';
+  const seekerOf = (game) => (isSolo(game) ? 0 : 1 - game.turn);
   const untouched = (game) => game.items.every((item) => item.by === null);
   const isLowOnTime = (game) =>
     game.timer && game.phase === 'search' && game.times[seekerOf(game)] < LOW_TIME_MS;
 
-  // Starts or resumes the seeker's search. Returns whether anything changed.
-  function startSearch(game) {
-    if (game.phase !== 'call' && game.phase !== 'pause') return false;
+  function callRandom(game, rand) {
+    const left = game.items.filter((item) => item.by === null);
+    game.called = left[Math.floor(rand() * left.length)].n;
+  }
+
+  // Starts the search, or resumes it. Solo games call their first number here. A duo game with
+  // verify on starts through callNumber instead. Returns whether anything changed.
+  function startSearch(game, rand = Math.random) {
+    if (game.phase === 'pause') {
+      game.phase = 'search';
+      return true;
+    }
+    if (game.phase !== 'call') return false;
+    if (isSolo(game)) callRandom(game, rand);
+    else if (game.verify) return false;
     game.phase = 'search';
     return true;
   }
 
-  // Puts a running timer game on hold. Returns whether anything changed.
+  // The caller types in the number they call (duo, verify on). Returns 'ok', or why it was refused:
+  // 'not-on-board', 'already-found' or 'not-now'.
+  function callNumber(game, value) {
+    if (isSolo(game) || !game.verify || game.phase !== 'call') return 'not-now';
+    const item = game.items.find((it) => it.n === value);
+    if (!item) return 'not-on-board';
+    if (item.by !== null) return 'already-found';
+    game.called = value;
+    game.phase = 'search';
+    return 'ok';
+  }
+
+  // Puts a running clock on hold. Returns whether anything changed.
   function pause(game) {
-    if (game.phase !== 'search' || !game.timer) return false;
+    if (game.phase !== 'search' || !(game.timer || isSolo(game))) return false;
     game.phase = 'pause';
     return true;
   }
 
-  // The seeker taps number i. Returns 'found', or why the tap did nothing:
-  // 'taken', 'over', 'not-started' or 'paused'.
-  function pick(game, i) {
+  // The seeker taps number i. Returns 'found' or 'wrong', or why the tap did nothing:
+  // 'taken', 'over', 'not-started' or 'paused'. A wrong tap can end the game when its
+  // penalty empties the seeker's clock; check game.phase.
+  function pick(game, i, rand = Math.random) {
     const item = game.items[i];
     if (!item || item.by !== null) return 'taken';
     if (game.phase === 'over') return 'over';
@@ -153,56 +292,111 @@ const NumberHuntCore = (() => {
     if (game.phase === 'pause') return 'paused';
 
     const seeker = seekerOf(game);
-    game.history.push({ i, times: [...game.times], turn: game.turn, found: [...game.found], last: game.last });
+    if (game.verify && item.n !== game.called) {
+      game.misses[seeker]++;
+      if (isSolo(game)) {
+        game.elapsed += game.penalty;
+      } else if (game.timer && game.penalty) {
+        game.times[seeker] = Math.max(0, game.times[seeker] - game.penalty);
+        if (game.times[seeker] === 0) timeUp(game);
+      }
+      return 'wrong';
+    }
+
+    game.history.push({
+      i,
+      times: [...game.times],
+      elapsed: game.elapsed,
+      turn: game.turn,
+      called: game.called,
+      found: [...game.found],
+      misses: [...game.misses],
+      last: game.last,
+    });
     item.by = seeker;
     game.found[seeker]++;
     game.last = i;
-    game.turn = seeker;
-    game.phase = game.timer ? 'call' : 'search';
-    if (game.items.every((it) => it.by !== null)) finishCleared(game);
+
+    if (game.items.every((it) => it.by !== null)) {
+      finishCleared(game);
+    } else if (isSolo(game)) {
+      callRandom(game, rand); // straight on to the next number; the stopwatch keeps running
+    } else {
+      game.turn = seeker;
+      game.called = null;
+      game.phase = game.timer || game.verify ? 'call' : 'search';
+    }
     return 'found';
   }
 
-  // A cleared board goes to whoever has more time left (timer games) or more finds (untimed games).
+  function timeUp(game) {
+    game.phase = 'over';
+    game.end = { why: 'time', winner: game.turn, loser: seekerOf(game) };
+  }
+
+  // A cleared board: solo records the time; duo goes to whoever has more time left (timer games)
+  // or more finds (untimed games).
   function finishCleared(game) {
+    game.phase = 'over';
+    game.called = null;
+    if (isSolo(game)) {
+      game.end = { why: 'clear', winner: 0, loser: null };
+      return;
+    }
     const [a, b] = game.timer ? game.times : game.found;
     const winner = a === b ? null : a > b ? 0 : 1;
-    game.phase = 'over';
     game.end = { why: 'clear', winner, loser: winner === null ? null : 1 - winner };
   }
 
-  // Takes back the last find, with clocks and turns as they were at that moment. A timer game comes
-  // back paused so no clock runs until the players are ready. Returns whether anything changed.
+  // Takes back the last find, with clocks, turns and the number being searched for as they were at
+  // that moment. A game with a running clock comes back paused, so nothing runs until the players
+  // are ready. Returns whether anything changed.
   function undo(game) {
     const h = game.history.pop();
     if (!h) return false;
     game.items[h.i].by = null;
     game.times = h.times;
+    game.elapsed = h.elapsed;
     game.turn = h.turn;
+    game.called = h.called;
     game.found = h.found;
+    game.misses = h.misses;
     game.last = h.last;
     game.end = null;
-    game.phase = game.timer ? 'pause' : 'search';
+    game.phase = game.timer || isSolo(game) ? 'pause' : 'search';
     return true;
   }
 
-  // Runs the seeker's clock for dt milliseconds. Returns true when this ended the game.
+  // Runs the clock for dt milliseconds: the seeker's countdown in duo timer games, the stopwatch in
+  // solo. Returns true when this ended the game.
   function tick(game, dt) {
-    if (game.phase !== 'search' || !game.timer || !(dt > 0)) return false;
+    if (game.phase !== 'search' || !(dt > 0)) return false;
+    if (isSolo(game)) {
+      game.elapsed += dt;
+      return false;
+    }
+    if (!game.timer) return false;
     const seeker = seekerOf(game);
     game.times[seeker] = Math.max(0, game.times[seeker] - dt);
     if (game.times[seeker] > 0) return false;
-    game.phase = 'over';
-    game.end = { why: 'time', winner: game.turn, loser: seeker };
+    timeUp(game);
     return true;
   }
 
-  // 1:05 above ten seconds, 9.4 below
+  // a countdown: 1:05 above ten seconds, 9.4 below
   function formatTime(ms) {
     ms = Math.max(0, ms);
     if (ms < LOW_TIME_MS) return (Math.ceil(ms / 100) / 10).toFixed(1);
     const s = Math.ceil(ms / 1000);
     return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  }
+
+  // a stopwatch: 1:23, or 1:23.4 with tenths
+  function formatElapsed(ms, tenths = false) {
+    const t = Math.floor(Math.max(0, ms) / 100);
+    const s = Math.floor(t / 10);
+    const text = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+    return tenths ? `${text}.${t % 10}` : text;
   }
 
   // --- board layout ---
@@ -314,19 +508,26 @@ const NumberHuntCore = (() => {
 
   return {
     LIMITS,
+    LEVELS,
     DEFAULTS,
+    LOW_TIME_MS,
     sanitizeSettings,
     sampleNumbers,
+    lookalikesOf,
+    sampleWithLookalikes,
     createGame,
+    isSolo,
     seekerOf,
     untouched,
     isLowOnTime,
     startSearch,
+    callNumber,
     pause,
     pick,
     undo,
     tick,
     formatTime,
+    formatElapsed,
     packBoard,
     resizePlan,
   };

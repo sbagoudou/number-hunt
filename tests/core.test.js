@@ -13,11 +13,16 @@ function seeded(seed) {
   };
 }
 
-const timed = (extra = {}) => Core.createGame({ count: 3, min: 1, max: 3, secs: 10, ...extra }, 24, seeded(1));
+// 24 fonts, of which the first ten count as readable
+const FONT_SETS = { all: Array.from({ length: 24 }, (_, i) => i), readable: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] };
+const game = (settings, seed = 1) => Core.createGame(settings, FONT_SETS, seeded(seed));
+const timed = (extra = {}) => game({ count: 3, min: 1, max: 3, secs: 10, ...extra });
 const untimed = (extra = {}) => timed({ timer: false, ...extra });
+const indexOf = (g, n) => g.items.findIndex((it) => it.n === n);
 
 test('settings: garbage falls back to the defaults', () => {
-  for (const raw of [null, undefined, 5, 'x', [], { count: 'abc', min: {}, timer: 'yes', p1: 42 }]) {
+  const junk = { count: 'abc', min: {}, timer: 'yes', p1: 42, mode: 'trio', level: 3, penalty: 'x', speak: 1 };
+  for (const raw of [null, undefined, 5, 'x', [], junk]) {
     assert.deepEqual(Core.sanitizeSettings(raw), Core.DEFAULTS);
   }
 });
@@ -246,4 +251,184 @@ test('resizePlan: rotation re-lays out, small changes keep positions', () => {
   assert.equal(Core.resizePlan(from, { W: 1000, H: 760 }, false).relayout, false); // full screen mid-game
   assert.equal(Core.resizePlan(from, { W: 1000, H: 760 }, true).relayout, true); // same, but nothing found yet
   assert.equal(Core.resizePlan(from, { W: 1000, H: 560 }, true).scale.toFixed(3), '0.933');
+});
+
+// --- checked finds: the caller types the number in ---
+
+const verified = (extra = {}) => timed({ verify: true, penalty: 3, ...extra });
+
+test('verify: the caller must type a number that is on the board and not found yet', () => {
+  const g = verified({ count: 3, min: 1, max: 3 });
+  assert.equal(g.phase, 'call');
+  assert.equal(Core.startSearch(g), false, 'Start alone does not begin a checked round');
+  assert.equal(Core.callNumber(g, 9), 'not-on-board');
+  assert.equal(Core.callNumber(g, 2), 'ok');
+  assert.equal(g.called, 2);
+  assert.equal(g.phase, 'search');
+  Core.pick(g, indexOf(g, 2));
+  assert.equal(Core.callNumber(g, 2), 'already-found');
+  assert.equal(Core.callNumber(g, 3), 'ok');
+  assert.equal(Core.callNumber(g, 1), 'not-now', 'no calling while someone searches');
+});
+
+test('verify: a wrong tap is refused, counted, and costs the seeker the penalty', () => {
+  const g = verified();
+  Core.callNumber(g, 2);
+  assert.equal(Core.pick(g, indexOf(g, 3)), 'wrong');
+  assert.equal(g.items[indexOf(g, 3)].by, null);
+  assert.deepEqual(g.misses, [0, 1]);
+  assert.deepEqual(g.times, [10000, 7000]);
+  assert.equal(Core.pick(g, indexOf(g, 2)), 'found');
+  assert.equal(g.called, null);
+  assert.equal(g.phase, 'call');
+});
+
+test('verify: a penalty that empties the clock ends the game', () => {
+  const g = verified({ secs: 5, penalty: 3 });
+  Core.callNumber(g, 2);
+  Core.pick(g, indexOf(g, 3));
+  assert.equal(g.phase, 'search');
+  Core.pick(g, indexOf(g, 1));
+  assert.equal(g.phase, 'over');
+  assert.deepEqual(g.end, { why: 'time', winner: 0, loser: 1 });
+});
+
+test('verify: a zero penalty, or no timer, only counts the miss', () => {
+  for (const g of [verified({ penalty: 0 }), verified({ timer: false })]) {
+    Core.callNumber(g, 2);
+    assert.equal(Core.pick(g, indexOf(g, 3)), 'wrong');
+    assert.deepEqual(g.times, [10000, 10000]);
+    assert.deepEqual(g.misses, [0, 1]);
+  }
+});
+
+test('verify: an untimed checked game still has a call stage between finds', () => {
+  const g = verified({ timer: false });
+  assert.equal(g.phase, 'call');
+  Core.callNumber(g, 1);
+  Core.pick(g, indexOf(g, 1));
+  assert.equal(g.phase, 'call');
+  assert.equal(Core.pause(g), false, 'nothing to pause without a clock');
+});
+
+test('verify: undo brings back the number that was being searched for', () => {
+  const g = verified();
+  Core.callNumber(g, 2);
+  Core.pick(g, indexOf(g, 3));
+  Core.pick(g, indexOf(g, 2));
+  Core.undo(g);
+  assert.equal(g.called, 2);
+  assert.equal(g.phase, 'pause');
+  assert.deepEqual(g.misses, [0, 1], 'misses before the find stay');
+  Core.startSearch(g);
+  assert.equal(Core.pick(g, indexOf(g, 2)), 'found');
+});
+
+// --- solo ---
+
+const solo = (extra = {}) => game({ mode: 'solo', count: 4, min: 1, max: 4, penalty: 3, ...extra }, 7);
+
+test('solo: Start calls a number from the board and the stopwatch counts up', () => {
+  const g = solo();
+  assert.equal(g.phase, 'call');
+  assert.equal(g.verify, true);
+  assert.equal(g.timer, false);
+  assert.equal(Core.tick(g, 500), false);
+  assert.equal(g.elapsed, 0, 'no time before Start');
+  Core.startSearch(g);
+  assert.equal(g.phase, 'search');
+  assert.ok(g.items.some((it) => it.n === g.called));
+  Core.tick(g, 1200);
+  assert.equal(g.elapsed, 1200);
+  assert.deepEqual(g.times, [60000, 60000], 'no countdown in solo');
+});
+
+test('solo: each find calls a new unfound number straight away, until the board is clear', () => {
+  const g = solo();
+  Core.startSearch(g);
+  const seen = new Set();
+  while (g.phase !== 'over') {
+    assert.equal(g.phase, 'search');
+    assert.ok(!seen.has(g.called), 'a number is never called twice');
+    seen.add(g.called);
+    assert.equal(Core.pick(g, indexOf(g, g.called)), 'found');
+  }
+  assert.equal(seen.size, 4);
+  assert.deepEqual(g.found, [4, 0]);
+  assert.deepEqual(g.end, { why: 'clear', winner: 0, loser: null });
+  assert.equal(g.called, null);
+});
+
+test('solo: a wrong tap adds the penalty to the stopwatch', () => {
+  const g = solo();
+  Core.startSearch(g);
+  const wrong = g.items.findIndex((it) => it.n !== g.called);
+  assert.equal(Core.pick(g, wrong), 'wrong');
+  assert.equal(g.elapsed, 3000);
+  assert.deepEqual(g.misses, [1, 0]);
+});
+
+test('solo: pausing stops the stopwatch, and undo comes back paused', () => {
+  const g = solo();
+  Core.startSearch(g);
+  Core.tick(g, 1000);
+  assert.equal(Core.pause(g), true);
+  Core.tick(g, 5000);
+  assert.equal(g.elapsed, 1000);
+  Core.startSearch(g);
+  const first = g.called;
+  Core.pick(g, indexOf(g, first));
+  Core.tick(g, 700);
+  Core.undo(g);
+  assert.equal(g.called, first);
+  assert.equal(g.elapsed, 1000);
+  assert.equal(g.phase, 'pause');
+});
+
+test('formatElapsed counts up in minutes and seconds, with optional tenths', () => {
+  assert.equal(Core.formatElapsed(0), '0:00');
+  assert.equal(Core.formatElapsed(83456), '1:23');
+  assert.equal(Core.formatElapsed(83456, true), '1:23.4');
+  assert.equal(Core.formatElapsed(59999, true), '0:59.9');
+});
+
+// --- difficulty ---
+
+test('levels: easy uses only the readable fonts and gentle tilts', () => {
+  const g = game({ level: 'easy', count: 200, min: 0, max: 999 }, 3);
+  assert.ok(g.items.every((it) => FONT_SETS.readable.includes(it.font)));
+  assert.ok(g.items.every((it) => Math.abs(it.tilt) <= Core.LEVELS.easy.maxTilt));
+  const normal = game({ level: 'normal', count: 200, min: 0, max: 999 }, 3);
+  assert.ok(normal.items.some((it) => !FONT_SETS.readable.includes(it.font)));
+  assert.ok(normal.items.some((it) => Math.abs(it.tilt) > Core.LEVELS.easy.maxTilt));
+});
+
+test('lookalikesOf: reordered digits, lookalike digits and the opposite sign', () => {
+  const has = (n, list) => list.every((v) => Core.lookalikesOf(n).includes(v));
+  assert.ok(has(68, [86, 58, 63]));
+  assert.ok(has(17, [71, 11, 77]));
+  assert.ok(has(-5, [5, -6]));
+  assert.ok(!Core.lookalikesOf(10).includes(1), 'no leading zeros: 10 does not become 01');
+  assert.ok(!Core.lookalikesOf(44).includes(44));
+});
+
+test('levels: hard boards are full of lookalikes, normal boards are not', () => {
+  const share = (level, seed) => {
+    const nums = game({ level, count: 50, min: 0, max: 999 }, seed).items.map((it) => it.n);
+    const set = new Set(nums);
+    return nums.filter((n) => Core.lookalikesOf(n).some((m) => set.has(m))).length / nums.length;
+  };
+  for (const seed of [1, 2, 3]) {
+    assert.ok(share('hard', seed) >= 0.6, `hard board ${seed}: ${share('hard', seed)}`);
+    assert.ok(share('normal', seed) < 0.3, `normal board ${seed}: ${share('normal', seed)}`);
+  }
+});
+
+test('levels: a hard board still has the right count of distinct numbers in range', () => {
+  for (const [min, max, count] of [[0, 999, 50], [1, 9, 9], [-50, 50, 80], [0, 99999, 250]]) {
+    const nums = game({ level: 'hard', count, min, max }, count).items.map((it) => it.n);
+    assert.equal(nums.length, count);
+    assert.equal(new Set(nums).size, count);
+    assert.ok(nums.every((n) => n >= min && n <= max));
+  }
 });
