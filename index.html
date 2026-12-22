@@ -1,0 +1,482 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2315171c'/%3E%3Cpath d='M11 10.5h10l-6 12.5' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M4.6 12.8L5.5 11.1L6.7 9.6L8.2 8.3L9.9 7.3L11.8 6.5L13.8 6L16 5.8L18.1 5.9L20.2 6.4L22.1 7.1L23.9 8.2L25.4 9.5L26.7 11L27.6 12.6L28.2 14.4L28.5 16.3L28.4 18.2L27.9 20L27 21.7L25.8 23.3L24.3 24.7L22.6 25.8L20.7 26.7L18.6 27.2L16.4 27.5L14.3 27.4L12.1 27L10.1 26.3L8.2 25.3L6.6 24L5.2 22.5L4.2 20.8L3.5 19L3.2 17.1L3.3 15.1L3.7 13.2L4.5 11.4L5.7 9.8L7.1 8.3L8.9 7.1' fill='none' stroke='%23ff6a52' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"></head><body>
+<title>Number hunt</title>
+<meta name="claude:search" content="A two-player party game board that scatters random numbers across the whole screen in mixed fonts and angles, all the same size so none stands out. One player calls a number out loud, the other races to find and tap it while a chess-style clock runs; found numbers get circled in the finder's color. Settings for how many numbers, their range, the time per player or no timer at all. Optional synthesised background music that picks up while someone searches. Similar to a number search, spot-it or chess clock game.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<!-- board fonts are only ever used for digits and a minus sign, so ask Google Fonts for just those glyphs -->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Archivo+Black&family=Bebas+Neue&family=Black+Ops+One&family=Bungee&family=Caveat:wght@700&family=Cinzel:wght@800&family=Dancing+Script:wght@700&family=Fredoka:wght@600&family=Josefin+Sans:wght@700&family=Lobster&family=Monoton&family=Oswald:wght@600&family=Pacifico&family=Permanent+Marker&family=Playfair+Display:wght@900&family=Press+Start+2P&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Silkscreen&family=Space+Mono:wght@700&family=Special+Elite&family=Zilla+Slab:wght@700&text=0123456789-&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121418);--bar:light-dark(#f2f3f5,#1b1e23);--ink:light-dark(#15171c,#ecebe6);--mut:light-dark(#5b6069,#a0a5ad);--line:light-dark(#dcdfe4,#30343b);--p0:light-dark(#e0412a,#ff6a52);--p1:light-dark(#2a62d4,#5b8cff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:16px/1.4 Manrope,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto) minmax(0,1fr);gap:12px;align-items:center;background:var(--bar);padding-block:12px;padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:max(2vw,16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line)}
+.clock{--pc:var(--p0);display:flex;align-items:center;gap:12px;padding:10px 18px;border-radius:999px;border:2px solid var(--line);background:var(--bg);transition:background .2s,border-color .2s,color .2s;justify-self:start;max-width:100%}
+.clock.b{--pc:var(--p1);justify-self:end;flex-direction:row-reverse;text-align:right}
+.clock .dot{flex:none;width:14px;height:14px;border-radius:50%;background:var(--pc)}
+.clock .who{display:flex;flex-direction:column;line-height:1.15}
+.clock .nm{font-weight:800;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.clock .role{font-size:13px;color:var(--mut)}
+.clock .tm{font-weight:800;font-size:clamp(26px,3.4vw,40px);font-variant-numeric:tabular-nums;letter-spacing:-.01em;line-height:1;min-width:3.2ch;text-align:center}
+.clock.act{background:var(--pc);border-color:var(--pc);color:#fff}
+.clock.act .role{color:#fff}.clock.act .dot{background:#fff}
+.clock.low .tm{animation:low 1s steps(2) infinite}
+.clock.out{opacity:.55}
+@keyframes low{50%{opacity:.35}}
+.notimer .tm{display:none}
+.mid{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
+#status{margin:0;font-weight:800;font-size:18px;line-height:1.25}
+#sub{margin:0;font-size:14px;color:var(--mut);min-height:1.2em}
+#status.nudge{animation:nudge .4s}
+@keyframes nudge{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+.row{display:flex;gap:8px;align-items:center;justify-content:center;flex-wrap:wrap}
+.go{min-height:48px;padding:0 24px;border-radius:999px;border:0;background:var(--ink);color:var(--bg);font-weight:800;font-size:17px;display:inline-flex;align-items:center;gap:10px}
+.go kbd{font:600 12px Manrope,system-ui,sans-serif;padding:2px 7px;border-radius:6px;border:1px solid currentColor;opacity:.7}
+.ic{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--bg);display:inline-grid;place-items:center;padding:0}
+.ic:disabled{opacity:.35;cursor:default}
+.ic[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.ic[aria-pressed=false] .on,.ic[aria-pressed=true] .off{display:none}
+.ic svg{width:20px;height:20px}
+#wrap{flex:1;min-height:0;position:relative;padding-block:10px;padding-left:max(2vw,16px,env(safe-area-inset-left,0px));padding-right:max(2vw,16px,env(safe-area-inset-right,0px))}
+#field{position:relative;width:100%;height:100%}
+.n{position:absolute;border:0;background:none;padding:.04em .08em;line-height:1;white-space:nowrap;color:var(--ink);touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none}
+.n .t{position:relative;display:block;transition:opacity .25s}
+@media(hover:hover){.n:not(.on):hover .t{opacity:.7}}
+.n.on{cursor:default}
+.n.on .t{opacity:.28}
+.n .ring{position:absolute;left:-30%;top:-34%;width:160%;height:168%;overflow:visible;pointer-events:none;display:none;transform:rotate(var(--rr,0deg))}
+.n.on .ring{display:block}
+.n .ring path{fill:none;stroke:var(--pc);stroke-width:4;stroke-linecap:round;stroke-dasharray:100;stroke-dashoffset:0;animation:draw .45s ease-out}
+.n.p0{--pc:var(--p0)}.n.p1{--pc:var(--p1)}
+.n.last .ring path{stroke-width:6}
+@keyframes draw{from{stroke-dashoffset:100}}
+#meas{position:absolute;left:-9999px;top:0;visibility:hidden;white-space:nowrap;line-height:1;padding:.04em .08em}
+#over{position:absolute;inset:0;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(2px);padding:16px}
+.card{background:var(--bg);border:1px solid var(--line);border-radius:24px;padding:28px 28px 24px;max-width:420px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.18)}
+.card h2{margin:0 0 6px;font-size:clamp(28px,5vw,40px);line-height:1.05;font-weight:800}
+.card p{margin:0 0 20px;color:var(--mut)}
+.card .tally{display:flex;justify-content:center;gap:24px;margin:0 0 22px}
+.card .tally div{display:flex;flex-direction:column;font-size:13px;color:var(--mut)}
+.card .tally b{font-size:28px;color:var(--ink);font-variant-numeric:tabular-nums}
+.card .tally small{font-size:12px}
+.ghost{min-height:48px;padding:0 20px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-weight:700}
+dialog{border:0;border-radius:24px;padding:0;width:min(460px,calc(100vw - 32px));max-height:calc(100vh - 32px);background:var(--bg);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.25)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog form{padding:24px;display:grid;gap:16px}
+dialog h2{margin:0;font-size:24px;font-weight:800}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+label.f{display:grid;gap:6px;font-size:14px;font-weight:700}
+label.f input{height:48px;border:1px solid var(--line);border-radius:12px;padding:0 12px;background:var(--bar);font-size:16px;font-weight:600}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;font-weight:700;font-size:15px;min-height:44px}
+.sw input{appearance:none;width:52px;height:30px;border-radius:999px;background:var(--line);position:relative;margin:0;flex:none;transition:background .2s}
+.sw input::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .2s;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.sw input:checked{background:var(--ink)}.sw input:checked::after{transform:translateX(22px)}
+.note{margin:-6px 0 0;font-size:13px;color:var(--mut)}
+.acts{display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap}
+#secsF[hidden]{display:none}
+@media(max-width:720px){
+ .bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding-block:10px}
+ .mid{grid-column:1/-1;order:3}
+ .clock{padding:8px 12px;gap:8px;width:100%;justify-content:space-between}
+ .clock.b{justify-content:space-between}
+ .clock .role{display:none}
+ .clock .nm{font-size:14px}
+ .clock .tm{font-size:24px}
+ #status{font-size:16px}
+ #sub{display:none}
+ .row{gap:6px}
+ .go{padding:0 18px}
+ .ic{width:40px;height:40px}
+}
+@media(pointer:coarse){.go kbd{display:none}}
+@media(prefers-reduced-motion:reduce){.n .ring path,#status.nudge,.clock.low .tm{animation:none}}
+</style>
+
+<header class="bar">
+ <div class="clock a" id="c0"><span class="dot"></span><span class="who"><span class="nm"></span><span class="role"></span></span><span class="tm">1:00</span></div>
+ <div class="mid">
+  <p id="status" aria-live="polite">Loading the board</p>
+  <p id="sub"></p>
+  <div class="row">
+   <button class="go" id="go" type="button" hidden></button>
+   <button class="ic" id="undo" type="button" aria-label="Undo last find" title="Undo last find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+   <button class="ic" id="new" type="button" aria-label="New board" title="New board"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 3v6h-6"/></svg></button>
+   <button class="ic" id="mus" type="button" aria-pressed="false" aria-label="Background music" title="Background music (M)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/><path class="off" d="M3 3l18 18"/></svg></button>
+   <button class="ic" id="cfg" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></button>
+   <button class="ic" id="fs" type="button" aria-label="Full screen" title="Full screen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+  </div>
+ </div>
+ <div class="clock b" id="c1"><span class="dot"></span><span class="who"><span class="nm"></span><span class="role"></span></span><span class="tm">1:00</span></div>
+</header>
+
+<main id="wrap">
+ <div id="field" role="group" aria-label="Number board"></div>
+ <div id="over" hidden>
+  <div class="card">
+   <h2 id="oT"></h2>
+   <p id="oS"></p>
+   <div class="tally" id="oTally"></div>
+   <div class="row"><button class="go" id="oNew" type="button">New board</button><button class="ghost" id="oPeek" type="button">See board</button><button class="ghost" id="oUndo" type="button">Undo last find</button></div>
+  </div>
+ </div>
+</main>
+<span id="meas" aria-hidden="true"></span>
+
+<dialog id="dlg">
+ <form id="frm" method="dialog">
+  <h2>Settings</h2>
+  <div class="two">
+   <label class="f">Player 1<input id="sP1" maxlength="16" autocomplete="off"></label>
+   <label class="f">Player 2<input id="sP2" maxlength="16" autocomplete="off"></label>
+  </div>
+  <label class="f">How many numbers<input id="sCount" type="number" min="2" max="250" inputmode="numeric"></label>
+  <div class="two">
+   <label class="f">From<input id="sMin" type="number" inputmode="numeric"></label>
+   <label class="f">To<input id="sMax" type="number" inputmode="numeric"></label>
+  </div>
+  <p class="note" id="rangeNote"></p>
+  <label class="sw">Use the built-in timer<input id="sTimer" type="checkbox"></label>
+  <label class="f" id="secsF">Seconds per player<input id="sSecs" type="number" min="5" max="3600" inputmode="numeric"></label>
+  <label class="sw">Tilt the numbers<input id="sTilt" type="checkbox"></label>
+  <div class="acts"><button class="ghost" type="button" id="sCancel">Cancel</button><button class="go" type="submit" id="sOk">Apply, new board</button></div>
+ </form>
+</dialog>
+
+<script>
+{
+const FONTS=[['Abril Fatface',400,'serif'],['Archivo Black',400,'sans-serif'],['Bebas Neue',400,'sans-serif'],['Black Ops One',400,'sans-serif'],['Bungee',400,'sans-serif'],['Caveat',700,'cursive'],['Cinzel',800,'serif'],['Dancing Script',700,'cursive'],['Fredoka',600,'sans-serif'],['Josefin Sans',700,'sans-serif'],['Lobster',400,'cursive'],['Monoton',400,'sans-serif'],['Oswald',600,'sans-serif'],['Pacifico',400,'cursive'],['Permanent Marker',400,'cursive'],['Playfair Display',900,'serif'],['Press Start 2P',400,'monospace'],['Righteous',400,'sans-serif'],['Rubik Mono One',400,'sans-serif'],['Shrikhand',400,'serif'],['Silkscreen',400,'monospace'],['Space Mono',700,'monospace'],['Special Elite',400,'serif'],['Zilla Slab',700,'serif']];
+const DEF={p1:'Player 1',p2:'Player 2',count:40,min:0,max:99,timer:true,secs:60,tilt:true,music:false};
+const $=s=>document.querySelector(s);
+const field=$('#field'),meas=$('#meas');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+const rnd=(a,b)=>a+Math.random()*(b-a);
+
+// hand-drawn ring: a little more than one turn, slightly spiralling
+const RING=(()=>{let d='';const n=60,t0=3.5,turn=Math.PI*2*1.1;for(let i=0;i<=n;i++){const t=t0+turn*i/n,k=1+.05*i/n;d+=(i?'L':'M')+(50+46*k*Math.cos(t)).toFixed(1)+' '+(30+25*k*Math.sin(t)).toFixed(1)}return d})();
+
+let S=loadSettings(),G=null,ready=false,lastT=0,hintT=0;
+
+// background music, synthesised live with Web Audio so there are no files to load.
+// A four-bar loop in A minor (Am F C G): calm while a number is being called, fuller while someone
+// searches, and faster once the searcher is down to their last ten seconds
+const Music=(()=>{
+ const CH=[[57,60,64],[53,57,60],[48,52,55],[55,59,62]],ROOT=[45,41,36,43],ARP=[0,1,2,1,0,1,2,1];
+ const MEL=[[0,76],[3,74],[6,72],[10,69],[16,72],[19,69],[22,65],[26,69],[32,67],[35,72],[38,76],[42,74],[48,74],[51,71],[54,67],[60,69]];
+ const hz=m=>440*Math.pow(2,(m-69)/12);
+ let ctx=null,out=null,noise=null,iv=0,step=0,next=0,on=false,stopT=0;
+ function init(){
+  const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return false;
+  ctx=new AC();out=ctx.createGain();out.gain.value=0;
+  const comp=ctx.createDynamicsCompressor();out.connect(comp).connect(ctx.destination);
+  noise=ctx.createBuffer(1,ctx.sampleRate*.1,ctx.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
+  return true;
+ }
+ function env(t,vol,dur){const g=ctx.createGain();g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(vol,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+dur);g.connect(out);return g}
+ function tone(type,m,t,dur,vol,cut){
+  const o=ctx.createOscillator(),g=env(t,vol,dur);o.type=type;o.frequency.value=hz(m);
+  if(cut){const f=ctx.createBiquadFilter();f.frequency.value=cut;o.connect(f).connect(g)}else o.connect(g);
+  o.start(t);o.stop(t+dur+.05);
+ }
+ function hat(t,vol){const s=ctx.createBufferSource(),f=ctx.createBiquadFilter();s.buffer=noise;f.type='highpass';f.frequency.value=7000;s.connect(f).connect(env(t,vol,.05));s.start(t);s.stop(t+.08)}
+ function kick(t){const o=ctx.createOscillator();o.frequency.setValueAtTime(130,t);o.frequency.exponentialRampToValueAtTime(42,t+.12);o.connect(env(t,.45,.25));o.start(t);o.stop(t+.3)}
+ function play(s,t,dt,busy){
+  const bar=s>>4,i=s&15,ch=CH[bar];
+  if(i%4===0||i===10)tone('triangle',ROOT[bar],t,dt*(i===10?2:3.5),.3);
+  if(i===0)for(const m of ch)tone('sine',m,t,dt*16,.045);
+  if(i%2===0)tone('square',ch[ARP[i>>1]]+12,t,dt*1.5,busy?.035:.025,1600);
+  if(busy){
+   for(const [ms,m] of MEL)if(ms===s)tone('triangle',m,t,dt*3,.1,3200);
+   if(i%2===0)hat(t,i%4===2?.05:.025);
+   if(i===0||i===8)kick(t);
+  }
+ }
+ function pump(){
+  const busy=!!G&&G.phase==='search',low=busy&&S.timer&&G.times[1-G.turn]<10000,dt=60/(low?132:100)/4;
+  if(next<ctx.currentTime)next=ctx.currentTime+.05;
+  while(next<ctx.currentTime+.15){play(step,next,dt,busy);next+=dt;step=(step+1)%64}
+ }
+ return {
+  set(v){
+   on=v;clearTimeout(stopT);
+   if(v){
+    if(!ctx&&!init())return;
+    ctx.resume();
+    out.gain.cancelScheduledValues(ctx.currentTime);out.gain.setTargetAtTime(.5,ctx.currentTime,.15);
+    if(!iv){step=0;next=0;iv=setInterval(pump,25)}
+   }else if(ctx){
+    out.gain.cancelScheduledValues(ctx.currentTime);out.gain.setTargetAtTime(0,ctx.currentTime,.08);
+    stopT=setTimeout(()=>{clearInterval(iv);iv=0;ctx.suspend()},500);
+   }
+  },
+  // pick back up when the tab is visible again
+  wake(){if(on&&ctx&&!document.hidden)ctx.resume()},
+  sleep(){if(ctx)ctx.suspend()}
+ };
+})();
+function musicBtn(){const b=$('#mus');b.setAttribute('aria-pressed',S.music);b.setAttribute('aria-label',S.music?'Turn music off':'Turn music on')}
+function setMusic(v){S.music=v;saveSettings();Music.set(v);musicBtn()}
+
+function loadSettings(){try{return {...DEF,...JSON.parse(localStorage.getItem('numberhunt')||'{}')}}catch(e){return {...DEF}}}
+function saveSettings(){try{localStorage.setItem('numberhunt',JSON.stringify(S))}catch(e){}}
+const name=i=>(i?S.p2:S.p1)||('Player '+(i+1));
+
+function sample(min,max,n){
+ const size=max-min+1;
+ if(size<=Math.max(n*4,2000)){const a=[];for(let i=min;i<=max;i++)a.push(i);for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a.slice(0,n)}
+ const s=new Set();while(s.size<n)s.add(min+Math.floor(Math.random()*size));return [...s];
+}
+
+function newGame(){
+ const nums=sample(S.min,S.max,S.count);
+ G={items:nums.map(n=>({n,f:Math.floor(Math.random()*FONTS.length),r:S.tilt?Math.round(rnd(-28,28)):0,rr:Math.round(rnd(-10,10)),x:.5,y:.5,px:0,by:null})),
+  times:[S.secs*1000,S.secs*1000],turn:0,phase:S.timer?'call':'search',found:[0,0],hist:[],last:null,end:null,peek:false,W0:0,H0:0};
+ layout();
+}
+
+function size(){const r=field.getBoundingClientRect();return {W:r.width,H:r.height}}
+// text width and height scale linearly with font size, so measure every number once at 100px
+function measure(it){const f=FONTS[it.f];meas.style.font=`${f[1]} 100px "${f[0]}",${f[2]}`;meas.textContent=it.n;return {w:meas.offsetWidth,h:meas.offsetHeight}}
+// fonts draw digits at very different heights for the same font size (and some use old-style figures that
+// rise and drop), so measure how tall each number actually draws per px of font size and scale it so every
+// number stands equally tall: none is easier to spot than the rest
+const inkCtx=document.createElement('canvas').getContext('2d');
+function ink(it){const F=FONTS[it.f];inkCtx.font=`${F[1]} 100px "${F[0]}",${F[2]}`;const m=inkCtx.measureText(String(it.n)),v=(m.actualBoundingBoxAscent+m.actualBoundingBoxDescent)/100;return v>.2&&v<2?v:.7}
+const untouched=()=>G.items.every(x=>x.by===null);
+
+function layout(){
+ const {W,H}=size();
+ if(W<40||H<40){G.W0=0;render();return}
+ const inks=new Map(G.items.map(it=>[it,ink(it)])),dims=new Map(G.items.map(it=>[it,measure(it)]));
+ // widest first packs best
+ const order=[...G.items].sort((a,c)=>dims.get(c).w/inks.get(c)-dims.get(a).w/inks.get(a));
+ const h0=Math.sqrt(W*H/Math.max(1,G.items.length))*.42;
+ // shrink the whole board evenly until everything fits; the last pass places whatever is left as best it can
+ for(let g=1,pass=0;!place(order,dims,inks,W,H,h0*g,pass===10);g*=.92,pass++);
+ G.W0=W;G.H0=H;
+ render();
+}
+
+// h is the digit height every number gets, in px
+function place(order,dims,inks,W,H,h,force){
+ // spatial hash so each candidate spot is only checked against nearby numbers
+ const cell=Math.max(24,h*2),cols=Math.ceil(W/cell)+1,rows=Math.ceil(H/cell)+1,grid=new Map();
+ const cx=v=>clamp(Math.floor(v/cell),0,cols-1),cy=v=>clamp(Math.floor(v/cell),0,rows-1);
+ const cells=(bx,fn)=>{for(let i=cx(bx.x0);i<=cx(bx.x1);i++)for(let j=cy(bx.y0);j<=cy(bx.y1);j++)if(fn(i+j*cols))return true;return false};
+ const hit=bx=>cells(bx,k=>(grid.get(k)||[]).some(p=>p.x0<bx.x1&&p.x1>bx.x0&&p.y0<bx.y1&&p.y1>bx.y0));
+ const add=bx=>cells(bx,k=>{grid.has(k)?grid.get(k).push(bx):grid.set(k,[bx])});
+ const pad=Math.max(3,h*.18);
+ for(const it of order){
+  const d=dims.get(it),a=it.r*Math.PI/180,cos=Math.abs(Math.cos(a)),sin=Math.abs(Math.sin(a));
+  const px=h/inks.get(it),w=d.w*px/100,ht=d.h*px/100,bw=w*cos+ht*sin,bh=w*sin+ht*cos;
+  let ok=false,x,y,bx;
+  if(bw<=W-4&&bh<=H-4)for(let t=0;t<250;t++){
+   x=bw/2+2+Math.random()*(W-bw-4);y=bh/2+2+Math.random()*(H-bh-4);
+   bx={x0:x-bw/2-pad,x1:x+bw/2+pad,y0:y-bh/2-pad,y1:y+bh/2+pad};
+   if(!hit(bx)){ok=true;break}
+  }
+  if(!ok){
+   if(!force)return false;
+   x=bw<W?bw/2+Math.random()*(W-bw):W/2;y=bh<H?bh/2+Math.random()*(H-bh):H/2;
+   bx={x0:x-bw/2,x1:x+bw/2,y0:y-bh/2,y1:y+bh/2};
+  }
+  add(bx);it.px=px;it.x=x/W;it.y=y/H;
+ }
+ return true;
+}
+
+// after a resize, scale by the tighter axis: positions stay put, nothing overlaps and nothing leaves the board
+function scale(){const {W,H}=size();return G.W0?Math.min(W/G.W0,H/G.H0):1}
+
+function render(){
+ if(!G)return;
+ const k=scale();
+ field.innerHTML=G.items.map((it,i)=>{const f=FONTS[it.f];const cls='n'+(it.by!==null?' on p'+it.by:'')+(G.last===i?' last':'');
+  return `<button type="button" class="${cls}" data-i="${i}" aria-label="${it.by!==null?'Found ':''}${esc(it.n)}" style="left:${(it.x*100).toFixed(3)}%;top:${(it.y*100).toFixed(3)}%;font:${f[1]} ${((it.px||16)*k).toFixed(1)}px &quot;${f[0]}&quot;,${f[2]};transform:translate(-50%,-50%) rotate(${it.r}deg);--rr:${it.rr}deg"><span class="t">${esc(it.n)}</span><svg class="ring" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="${RING}" pathLength="100" vector-effect="non-scaling-stroke"/></svg></button>`}).join('');
+ ui();
+}
+
+function onResize(){
+ if(!ready||!G)return;
+ const {W,H}=size();
+ if(W<40||H<40)return;
+ if(!G.W0){layout();return}
+ const rx=W/G.W0,ry=H/G.H0,k=Math.min(rx,ry),skew=Math.max(rx,ry)/k;
+ // a big change in shape (a phone turning sideways) gets a fresh layout; found numbers keep their rings.
+ // small changes, like a mobile address bar sliding away, keep every number where the players last saw it
+ if(k<.8||(skew>1.15&&untouched()&&G.phase!=='over'))layout();else render();
+}
+
+function fmt(ms){ms=Math.max(0,ms);if(ms<10000)return (Math.ceil(ms/100)/10).toFixed(1);const s=Math.ceil(ms/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')}
+
+function clocks(){
+ if(!G)return;
+ const seeker=1-G.turn;
+ for(const i of [0,1]){
+  const c=$('#c'+i);
+  c.querySelector('.nm').textContent=name(i);
+  c.querySelector('.tm').textContent=fmt(G.times[i]);
+  const role=G.phase==='over'?(G.found[i]+' found'):(i===G.turn?'calls':'searches')+' · '+G.found[i]+' found';
+  c.querySelector('.role').textContent=role;
+  c.classList.toggle('act',G.phase==='search'&&i===seeker&&S.timer);
+  c.classList.toggle('low',S.timer&&G.phase==='search'&&i===seeker&&G.times[i]<10000);
+  c.classList.toggle('out',G.phase==='over'&&G.end&&G.end.loser===i);
+ }
+ document.body.classList.toggle('notimer',!S.timer);
+}
+
+function ui(){
+ if(!G)return;
+ const caller=name(G.turn),seeker=name(1-G.turn),go=$('#go'),st=$('#status'),sub=$('#sub');
+ go.hidden=true;
+ if(G.phase==='call'){st.textContent=`${caller}, call out a number.`;sub.textContent=`${seeker}'s clock starts when you press Start.`;go.hidden=false;go.innerHTML=`Start ${esc(seeker)}'s clock <kbd>Space</kbd>`}
+ else if(G.phase==='search'){st.textContent=S.timer?`${seeker}, find it.`:`${caller} calls, ${seeker} finds.`;sub.textContent=S.timer?'Tap the number to stop your clock.':'Tap the number when you spot it.';if(S.timer){go.hidden=false;go.textContent='Pause'}}
+ else if(G.phase==='pause'){st.textContent='Paused.';sub.textContent=`${seeker} is searching.`;go.hidden=false;go.innerHTML='Resume <kbd>Space</kbd>'}
+ else if(G.phase==='over'){st.textContent=$('#oT').textContent;sub.textContent=$('#oS').textContent;go.hidden=false;go.innerHTML='New board <kbd>Space</kbd>'}
+ $('#undo').disabled=!G.hist.length;
+ const ov=$('#over');ov.hidden=G.phase!=='over'||G.peek;
+ if(G.phase==='over'){$('#oTally').innerHTML=[0,1].map(i=>`<div><b>${G.found[i]}</b>${esc(name(i))} found${S.timer?`<small>${fmt(G.times[i])} left</small>`:''}</div>`).join('');$('#oUndo').hidden=!G.hist.length}
+ clocks();
+}
+
+function finish(end){
+ G.end=end;G.phase='over';G.peek=false;
+ const W=end.winner;
+ if(end.why==='time'){$('#oT').textContent=`${name(W)} wins`;$('#oS').textContent=`${name(end.loser)} ran out of time.`}
+ else if(W===null){$('#oT').textContent="It's a tie";$('#oS').textContent=S.timer?'Board cleared with the same time left on both clocks.':'Board cleared with the same number of finds.'}
+ else{$('#oT').textContent=`${name(W)} wins`;$('#oS').textContent=S.timer?`Board cleared. ${name(W)} has more time left on the clock, so they win.`:'Board cleared. Most numbers found wins.'}
+ ui();
+}
+
+function pick(i){
+ const it=G.items[i];if(!it||it.by!==null)return;
+ if(G.phase==='over')return;
+ if(G.phase!=='search'){nudge(G.phase==='call'?'Press Start first, then search.':'Resume the clock first.');return}
+ const seeker=1-G.turn;
+ G.hist.push({i,times:[...G.times],turn:G.turn,found:[...G.found],last:G.last});
+ if(G.hist.length>300)G.hist.shift();
+ it.by=seeker;G.found[seeker]++;G.last=i;
+ const prev=field.querySelector('.n.last');if(prev)prev.classList.remove('last');
+ const el=field.querySelector(`.n[data-i="${i}"]`);if(el){el.classList.add('on','p'+seeker,'last');el.setAttribute('aria-label','Found '+it.n)}
+ G.turn=seeker;G.phase=S.timer?'call':'search';
+ if(G.items.every(x=>x.by!==null)){
+  let w=null;
+  if(S.timer)w=G.times[0]===G.times[1]?null:(G.times[0]>G.times[1]?0:1);
+  else w=G.found[0]===G.found[1]?null:(G.found[0]>G.found[1]?0:1);
+  finish({why:'clear',winner:w,loser:w===null?null:1-w});return;
+ }
+ ui();
+}
+
+function undo(){
+ const h=G.hist.pop();if(!h)return;
+ const it=G.items[h.i];it.by=null;
+ G.times=h.times;G.turn=h.turn;G.found=h.found;G.last=h.last;G.end=null;
+ G.phase=S.timer?'pause':'search';
+ render();
+}
+
+function nudge(msg){const st=$('#status');$('#sub').textContent=msg;st.classList.remove('nudge');void st.offsetWidth;st.classList.add('nudge');clearTimeout(hintT);hintT=setTimeout(ui,1800)}
+
+function primary(){
+ if(!G)return;
+ if(G.phase==='call'||G.phase==='pause'){G.phase='search';lastT=performance.now();ui()}
+ else if(G.phase==='search'&&S.timer){G.phase='pause';ui()}
+ else if(G.phase==='over')newGame();
+}
+
+function tick(t){
+ if(G&&G.phase==='search'&&S.timer){
+  const dt=clamp(t-lastT,0,250),seeker=1-G.turn;
+  G.times[seeker]-=dt;
+  if(G.times[seeker]<=0){G.times[seeker]=0;finish({why:'time',winner:G.turn,loser:seeker})}
+  else clocks();
+ }
+ lastT=t;requestAnimationFrame(tick);
+}
+
+field.addEventListener('click',e=>{const b=e.target.closest('.n');if(b)pick(+b.dataset.i)});
+$('#go').onclick=primary;
+$('#undo').onclick=undo;$('#oUndo').onclick=undo;
+$('#new').onclick=()=>newGame();$('#oNew').onclick=()=>newGame();
+$('#oPeek').onclick=()=>{G.peek=true;ui()};
+const fsb=$('#fs');
+if(!document.fullscreenEnabled)fsb.hidden=true;
+fsb.onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();p&&p.catch&&p.catch(()=>{})}catch(e){}};
+document.addEventListener('fullscreenchange',()=>{const l=document.fullscreenElement?'Exit full screen':'Full screen';fsb.setAttribute('aria-label',l);fsb.title=l});
+const typing=e=>$('#dlg').open||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName);
+document.addEventListener('keydown',e=>{
+ if(typing(e)||!G)return;
+ if(e.code==='Space'){
+  // Space belongs to the game, so a focused button must not also activate on keyup (see the keyup handler)
+  e.preventDefault();
+  if(!e.repeat&&G.phase!=='search')primary();
+ }
+ else if((e.key==='Escape'||e.key==='p')&&G.phase==='search'&&S.timer){G.phase='pause';ui()}
+ else if(e.key.toLowerCase()==='z'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey){e.preventDefault();undo()}
+ else if(e.key.toLowerCase()==='m'&&!e.metaKey&&!e.ctrlKey&&!e.altKey)setMusic(!S.music);
+});
+document.addEventListener('keyup',e=>{if(e.code==='Space'&&!typing(e))e.preventDefault()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&G&&G.phase==='search'&&S.timer){G.phase='pause';ui()}else if(!document.hidden)wake();document.hidden?Music.sleep():Music.wake()});
+$('#mus').onclick=()=>setMusic(!S.music);
+
+// keep a phone's screen on while the board is out on the table
+let lock=null;
+async function wake(){try{if(!lock&&navigator.wakeLock&&!document.hidden){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}}
+document.addEventListener('pointerdown',wake,{once:true});
+
+// settings
+const dlg=$('#dlg');
+function note(){const a=+$('#sMin').value,b=+$('#sMax').value,lo=Math.min(a,b),hi=Math.max(a,b),size=hi-lo+1,c=+$('#sCount').value;
+ $('#rangeNote').textContent=Number.isFinite(size)?(size<2?'The range needs at least two numbers, so it will be widened by one.':c>size?`${lo} to ${hi} holds only ${size} numbers, so the board will show ${size}.`:`${lo} to ${hi} holds ${size} numbers. Each appears at most once.`):'';
+ $('#secsF').hidden=!$('#sTimer').checked}
+$('#cfg').onclick=()=>{
+ if(G&&G.phase==='search'&&S.timer){G.phase='pause';ui()}
+ $('#sP1').value=S.p1;$('#sP2').value=S.p2;$('#sCount').value=S.count;$('#sMin').value=S.min;$('#sMax').value=S.max;$('#sTimer').checked=S.timer;$('#sSecs').value=S.secs;$('#sTilt').checked=S.tilt;note();
+ try{dlg.showModal()}catch(e){dlg.setAttribute('open','')}
+};
+['sMin','sMax','sCount','sTimer'].forEach(id=>$('#'+id).addEventListener('input',note));
+$('#sCancel').onclick=()=>dlg.close();
+$('#frm').addEventListener('submit',e=>{
+ e.preventDefault();
+ let a=Math.round(+$('#sMin').value||0),b=Math.round(+$('#sMax').value||0);if(a>b)[a,b]=[b,a];
+ a=clamp(a,-99999,99999);b=clamp(b,-99999,99999);if(b===a){if(b<99999)b++;else a--}
+ S={p1:$('#sP1').value.trim()||'Player 1',p2:$('#sP2').value.trim()||'Player 2',min:a,max:b,
+  count:clamp(Math.round(+$('#sCount').value||DEF.count),2,Math.min(250,b-a+1)),
+  timer:$('#sTimer').checked,secs:clamp(Math.round(+$('#sSecs').value||DEF.secs),5,3600),tilt:$('#sTilt').checked,music:S.music};
+ saveSettings();dlg.close();newGame();
+});
+
+let rt=0;
+new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(onResize,120)}).observe(field);
+
+window.claude?.hot?.snapshot?.(()=>({S,G}));
+
+async function start(data){
+ if(data&&data.S)S={...DEF,...data.S};
+ let loaded=false;
+ const loads=Promise.all(FONTS.map(f=>document.fonts.load(`${f[1]} 40px "${f[0]}"`,'0123456789').catch(()=>{})));
+ loads.then(()=>{loaded=true});
+ await Promise.race([loads,new Promise(r=>setTimeout(r,2500))]);
+ ready=true;
+ if(data&&data.G&&data.G.items){G=data.G;if(G.phase==='search'&&S.timer)G.phase='pause';G.W0&&G.items.every(x=>x.px)?render():layout()}
+ else newGame();
+ requestAnimationFrame(t=>{lastT=t;requestAnimationFrame(tick)});
+ wake();
+ // music saved as on can only start after the first tap or key press
+ musicBtn();
+ if(S.music){const go=()=>Music.set(S.music);document.addEventListener('pointerdown',go,{once:true});document.addEventListener('keydown',go,{once:true})}
+ // if fonts arrive late on an untouched board, redo the layout with real metrics
+ if(!loaded)loads.then(()=>{if(G&&G.phase!=='over'&&untouched())layout()});
+}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+
+</body></html>
